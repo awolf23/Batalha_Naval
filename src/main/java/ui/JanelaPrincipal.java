@@ -7,7 +7,19 @@ import java.awt.*;
 import java.util.*;
 import java.util.List;
 
+/**
+ * Janela principal da aplicação.
+ *
+ * Gere a navegação entre os três painéis:
+ *   1. PainelMenu       — escolha de novo jogo ou carregar save
+ *   2. PainelPosicionamento — posicionamento dos navios
+ *   3. PainelJogo       — jogo em curso
+ *
+ * O GameClient é criado quando o jogador liga ao servidor e mantido
+ * através dos painéis para que a ligação não se perca na transição.
+ */
 public class JanelaPrincipal extends JFrame {
+
     private JPanel painelAtual;
 
     public JanelaPrincipal() {
@@ -17,6 +29,12 @@ public class JanelaPrincipal extends JFrame {
         mostrarMenu();
     }
 
+    // ── Menu ──────────────────────────────────────────────────────────
+
+    /**
+     * Mostra o menu inicial.
+     * Lê os saves locais para popular a lista de jogos guardados.
+     */
     public void mostrarMenu() {
         List<PainelMenu.PartidaGuardada> partidas = new ArrayList<>();
         for (String[] e : GestorSavesCliente.lerEntradas())
@@ -24,7 +42,7 @@ public class JanelaPrincipal extends JFrame {
 
         PainelMenu menu = new PainelMenu(partidas);
 
-        // Novo jogo: conecta → posicionamento → jogo
+        // Novo jogo: conecta ao servidor → posicionamento → jogo
         menu.getBotaoLigarCriar().addActionListener(e -> {
             String ip   = menu.getIP();
             int porta   = menu.getPorta();
@@ -41,7 +59,7 @@ public class JanelaPrincipal extends JFrame {
             mostrarPosicionamento(cliente, ip, porta, nome);
         });
 
-        // Continuar jogo guardado: conecta → carregar
+        // Carregar save: conecta e envia CARREGAR quando ambos os jogadores estiverem prontos
         menu.getBotaoContinuar().addActionListener(e -> {
             PainelMenu.PartidaGuardada sel = menu.getPartidaSelecionada();
             if (sel == null) {
@@ -50,6 +68,8 @@ public class JanelaPrincipal extends JFrame {
                         "Nenhum jogo selecionado", JOptionPane.WARNING_MESSAGE);
                 return;
             }
+
+            // Lê os metadados do save local para saber onde ligar
             String ip = "localhost"; int porta = 12345; String nome = "Jogador";
             for (String[] en : GestorSavesCliente.lerEntradas())
                 if (en[0].equals(sel.id)) {
@@ -71,38 +91,67 @@ public class JanelaPrincipal extends JFrame {
         trocarPainel(menu);
     }
 
-    /** Mostra o painel de posicionamento de navios. */
+    // ── Posicionamento ────────────────────────────────────────────────
+
+    /**
+     * Mostra o painel de posicionamento de navios.
+     *
+     * O PainelJogo é criado ANTES de enviar o tabuleiro ao servidor,
+     * para garantir que o listener está registado antes de qualquer
+     * resposta chegar (ex: MAPA_NAVIOS logo após o segundo jogador enviar).
+     */
     public void mostrarPosicionamento(GameClient cliente, String ip, int porta, String nome) {
         PainelPosicionamento pos = new PainelPosicionamento();
 
         pos.getBotaoPronto().addActionListener(e -> {
             Tabuleiro tab = pos.getTabuleiroBackend();
 
-            // PainelJogo PRIMEIRO — regista o listener antes de qualquer mensagem chegar
+            // PainelJogo primeiro — regista o listener antes de enviar o tabuleiro
             mostrarJogo(cliente, ip, porta, nome, null);
 
-            // SÓ DEPOIS envia o tabuleiro ao servidor
+            // Só depois envia — garante que nenhuma resposta do servidor se perde
             cliente.enviarTabuleiro(tab);
         });
 
         trocarPainel(pos);
     }
 
-    /** Mostra o painel de jogo. gameId != null significa carregar save. */
+    // ── Jogo ──────────────────────────────────────────────────────────
+
+    /**
+     * Mostra o painel de jogo.
+     *
+     * @param gameId ID do save a carregar, ou null para jogo novo.
+     *               Se não for null, envia CARREGAR ao servidor após
+     *               criar o painel (para que o listener já esteja pronto).
+     */
     public void mostrarJogo(GameClient cliente, String ip, int porta, String nome, String gameId) {
         PainelJogo jogo = new PainelJogo(cliente, ip, porta, nome, this);
 
+        // Carregar save: envia após criar o painel
         if (gameId != null) cliente.enviarCarregar(gameId);
 
+        // Render-se: pede confirmação, envia RENDER ao servidor
+        // O servidor declara o adversário vencedor e envia FIM_JOGO a ambos
         jogo.getBotaoSair().addActionListener(e -> {
-            cliente.fechar();
-            mostrarMenu();
+            int confirm = JOptionPane.showConfirmDialog(this,
+                    "Tens a certeza que te queres render?",
+                    "Render-se", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                cliente.enviarRender();
+                // O FIM_JOGO chegará pelo servidor e tratará o fim do jogo
+            }
         });
+
+        // Guardar: envia GUARDAR ao servidor; confirmação chega via aoJogoGuardado
         jogo.getBotaoGravar().addActionListener(e -> cliente.enviarGuardar());
 
         trocarPainel(jogo);
     }
 
+    // ── Auxiliar ──────────────────────────────────────────────────────
+
+    /** Substitui o painel atual pelo novo e redimensiona a janela. */
     private void trocarPainel(JPanel novoPanel) {
         if (painelAtual != null) remove(painelAtual);
         painelAtual = novoPanel;

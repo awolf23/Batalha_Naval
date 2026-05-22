@@ -1,6 +1,7 @@
 package rede;
 
 import jogo.*;
+
 import java.io.*;
 import java.net.*;
 
@@ -15,16 +16,27 @@ public class GameClient {
 
     public interface ClientListener {
         void aoConectar(int numeroJogador);
+
         void aoReceberNomeAdversario(String nome);
+
         void aoReceberMapaNavios(int[][] mapa);
+
         void aoReceberTiro(String coordenada, String resultado, int atirador);
+
         void aoMudarTurno(int numeroJogador, int ronda);
+
         void aoTerminarJogo(int vencedor);
+
         void aoErro(String mensagem);
+
         void aoJogoGuardado(String gameId, String turnoLabel, String nomeOponente);
+
         void aoAguardarOponente();
+
         void aoRestaurarRonda(int ronda, int tirosNoTurno);
+
         void aoEstadoAdversario(int[][] estado);
+
         void aoEstadoProprio(int[][] estado);
     }
 
@@ -33,13 +45,15 @@ public class GameClient {
         this.porta = porta;
     }
 
-    public void setListener(ClientListener l) { this.listener = l; }
+    public void setListener(ClientListener l) {
+        this.listener = l;
+    }
 
     public boolean conectar() {
         try {
             socket = new Socket(ip, porta);
             out = new PrintWriter(socket.getOutputStream(), true);
-            in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             new Thread(this::receberMensagens).start();
             System.out.println("Conectado ao servidor " + ip + ":" + porta);
             return true;
@@ -49,10 +63,25 @@ public class GameClient {
         }
     }
 
-    public void enviarNome(String nome)       { out.println("NOME:" + nome); }
-    public void enviarTiro(String coord)      { out.println("TIRO:" + coord); }
-    public void enviarGuardar()               { out.println("GUARDAR"); }
-    public void enviarCarregar(String gameId) { out.println("CARREGAR:" + gameId); }
+    public void enviarNome(String nome) {
+        out.println("NOME:" + nome);
+    }
+
+    public void enviarTiro(String coord) {
+        out.println("TIRO:" + coord);
+    }
+
+    public void enviarGuardar() {
+        out.println("GUARDAR");
+    }
+
+    public void enviarCarregar(String gameId) {
+        out.println("CARREGAR:" + gameId);
+    }
+
+    public void enviarRender() {
+        out.println("RENDER");
+    }
 
     public void enviarTabuleiro(Tabuleiro t) {
         StringBuilder sb = new StringBuilder();
@@ -141,15 +170,22 @@ public class GameClient {
         for (int r = 0; r < 10; r++)
             for (int c = 0; c < 10; c++)
                 if (i < v.length) {
-                    try { m[r][c] = Integer.parseInt(v[i++]); }
-                    catch (NumberFormatException e) {}
+                    try {
+                        m[r][c] = Integer.parseInt(v[i++]);
+                    } catch (NumberFormatException e) {
+                    }
                 }
         return m;
     }
 
-    public int getNumeroJogador() { return numeroJogador; }
+    public int getNumeroJogador() {
+        return numeroJogador;
+    }
 
     public void fechar() {
-        try { if (socket != null) socket.close(); } catch (IOException e) {}
+        try {
+            if (socket != null) socket.close();
+        } catch (IOException e) {
+        }
     }
 }
