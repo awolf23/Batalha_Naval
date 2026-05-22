@@ -18,7 +18,7 @@ public class GameClient {
         void aoReceberNomeAdversario(String nome);
         void aoReceberMapaNavios(int[][] mapa);
         void aoReceberTiro(String coordenada, String resultado, int atirador);
-        void aoMudarTurno(int numeroJogador);
+        void aoMudarTurno(int numeroJogador, int ronda);
         void aoTerminarJogo(int vencedor);
         void aoErro(String mensagem);
         void aoJogoGuardado(String gameId, String turnoLabel, String nomeOponente);
@@ -87,7 +87,10 @@ public class GameClient {
             if (listener != null) listener.aoReceberMapaNavios(deserialMapa(msg.substring(12)));
 
         } else if (msg.startsWith("TURNO:")) {
-            if (listener != null) listener.aoMudarTurno(Integer.parseInt(msg.substring(6)));
+            String[] p = msg.substring(6).split(":");
+            int turno = Integer.parseInt(p[0]);
+            int r = p.length >= 2 ? Integer.parseInt(p[1]) : -1;
+            if (listener != null) listener.aoMudarTurno(turno, r);
 
         } else if (msg.startsWith("TIRO:")) {
             String[] p = msg.substring(5).split("\\|");
@@ -103,13 +106,11 @@ public class GameClient {
                 listener.aoTerminarJogo(Integer.parseInt(p[1]));
 
         } else if (msg.startsWith("JOGO_GUARDADO:")) {
-            // JOGO_GUARDADO:g_xxxx:T07:NomeOponente
             String[] p = msg.substring(14).split(":", 3);
             if (p.length >= 3 && listener != null)
                 listener.aoJogoGuardado(p[0], p[1], p[2]);
 
         } else if (msg.startsWith("JOGO_GUARDADO_AUTO:")) {
-            // Guardado por perda de ligação — reutiliza o mesmo callback
             String id = msg.substring(19);
             if (listener != null)
                 listener.aoJogoGuardado(id, "AUTO", "Oponente");
@@ -118,7 +119,6 @@ public class GameClient {
             if (listener != null) listener.aoAguardarOponente();
 
         } else if (msg.startsWith("RONDA:")) {
-            // RONDA:7:1  (ronda 7, 1 tiro já usado)
             String[] p = msg.substring(6).split(":");
             if (p.length >= 2 && listener != null)
                 listener.aoRestaurarRonda(Integer.parseInt(p[0]), Integer.parseInt(p[1]));

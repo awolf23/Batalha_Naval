@@ -225,7 +225,7 @@ public class GameServer {
             if (logica.jogoTerminou()) {
                 enviarParaTodos("FIM_JOGO:VENCEDOR:" + logica.getVencedor());
             } else {
-                enviarParaTodos("TURNO:" + logica.getJogadorTurno());
+                enviarParaTodos("TURNO:" + logica.getJogadorTurno() + ":" + logica.getRonda());
             }
         } else {
             enviarParaJogador(numeroJogador, "ERRO:Coordenada inválida ou já jogada");
