@@ -1,4 +1,155 @@
 package rede;
 
+import jogo.*;
+import java.io.*;
+import java.net.*;
+
 public class GameClient {
+    private Socket socket;
+    private PrintWriter out;
+    private BufferedReader in;
+    private String ip;
+    private int porta;
+    private int numeroJogador = -1;
+    private ClientListener listener;
+
+    public interface ClientListener {
+        void aoConectar(int numeroJogador);
+        void aoReceberNomeAdversario(String nome);
+        void aoReceberMapaNavios(int[][] mapa);
+        void aoReceberTiro(String coordenada, String resultado, int atirador);
+        void aoMudarTurno(int numeroJogador);
+        void aoTerminarJogo(int vencedor);
+        void aoErro(String mensagem);
+        void aoJogoGuardado(String gameId, String turnoLabel, String nomeOponente);
+        void aoAguardarOponente();
+        void aoRestaurarRonda(int ronda, int tirosNoTurno);
+        void aoEstadoAdversario(int[][] estado);
+        void aoEstadoProprio(int[][] estado);
+    }
+
+    public GameClient(String ip, int porta) {
+        this.ip = ip;
+        this.porta = porta;
+    }
+
+    public void setListener(ClientListener l) { this.listener = l; }
+
+    public boolean conectar() {
+        try {
+            socket = new Socket(ip, porta);
+            out = new PrintWriter(socket.getOutputStream(), true);
+            in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            new Thread(this::receberMensagens).start();
+            System.out.println("Conectado ao servidor " + ip + ":" + porta);
+            return true;
+        } catch (IOException e) {
+            System.err.println("Erro ao conectar: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public void enviarNome(String nome)       { out.println("NOME:" + nome); }
+    public void enviarTiro(String coord)      { out.println("TIRO:" + coord); }
+    public void enviarGuardar()               { out.println("GUARDAR"); }
+    public void enviarCarregar(String gameId) { out.println("CARREGAR:" + gameId); }
+
+    public void enviarTabuleiro(Tabuleiro t) {
+        StringBuilder sb = new StringBuilder();
+        int[][] g = t.getGrelha();
+        for (int r = 0; r < 10; r++)
+            for (int c = 0; c < 10; c++)
+                sb.append(g[r][c]).append(',');
+        out.println("TABULEIRO:" + sb);
+    }
+
+    private void receberMensagens() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                System.out.println("Servidor: " + msg);
+                processarMensagem(msg);
+            }
+        } catch (IOException e) {
+            System.err.println("Conexão perdida: " + e.getMessage());
+        }
+    }
+
+    private void processarMensagem(String msg) {
+        if (msg.startsWith("BEM_VINDO:")) {
+            numeroJogador = Integer.parseInt(msg.substring(10));
+            if (listener != null) listener.aoConectar(numeroJogador);
+
+        } else if (msg.startsWith("NOME_ADVERSARIO:")) {
+            if (listener != null) listener.aoReceberNomeAdversario(msg.substring(16));
+
+        } else if (msg.startsWith("MAPA_NAVIOS:")) {
+            if (listener != null) listener.aoReceberMapaNavios(deserialMapa(msg.substring(12)));
+
+        } else if (msg.startsWith("TURNO:")) {
+            if (listener != null) listener.aoMudarTurno(Integer.parseInt(msg.substring(6)));
+
+        } else if (msg.startsWith("TIRO:")) {
+            String[] p = msg.substring(5).split("\\|");
+            if (p.length >= 3 && listener != null)
+                listener.aoReceberTiro(
+                        p[0],
+                        p[1].substring("RESULTADO:".length()),
+                        Integer.parseInt(p[2].substring("ATIRADOR:".length())));
+
+        } else if (msg.startsWith("FIM_JOGO:")) {
+            String[] p = msg.substring(9).split(":");
+            if (p.length >= 2 && listener != null)
+                listener.aoTerminarJogo(Integer.parseInt(p[1]));
+
+        } else if (msg.startsWith("JOGO_GUARDADO:")) {
+            // JOGO_GUARDADO:g_xxxx:T07:NomeOponente
+            String[] p = msg.substring(14).split(":", 3);
+            if (p.length >= 3 && listener != null)
+                listener.aoJogoGuardado(p[0], p[1], p[2]);
+
+        } else if (msg.startsWith("JOGO_GUARDADO_AUTO:")) {
+            // Guardado por perda de ligação — reutiliza o mesmo callback
+            String id = msg.substring(19);
+            if (listener != null)
+                listener.aoJogoGuardado(id, "AUTO", "Oponente");
+
+        } else if (msg.equals("AGUARDAR_OPONENTE")) {
+            if (listener != null) listener.aoAguardarOponente();
+
+        } else if (msg.startsWith("RONDA:")) {
+            // RONDA:7:1  (ronda 7, 1 tiro já usado)
+            String[] p = msg.substring(6).split(":");
+            if (p.length >= 2 && listener != null)
+                listener.aoRestaurarRonda(Integer.parseInt(p[0]), Integer.parseInt(p[1]));
+
+        } else if (msg.startsWith("ESTADO_ADVERSARIO:")) {
+            if (listener != null) listener.aoEstadoAdversario(deserialMapa(msg.substring(18)));
+
+        } else if (msg.startsWith("ESTADO_PROPRIO:")) {
+            if (listener != null) listener.aoEstadoProprio(deserialMapa(msg.substring(15)));
+
+        } else if (msg.startsWith("ERRO:")) {
+            if (listener != null) listener.aoErro(msg.substring(5));
+        }
+    }
+
+    private int[][] deserialMapa(String s) {
+        int[][] m = new int[10][10];
+        String[] v = s.split(",");
+        int i = 0;
+        for (int r = 0; r < 10; r++)
+            for (int c = 0; c < 10; c++)
+                if (i < v.length) {
+                    try { m[r][c] = Integer.parseInt(v[i++]); }
+                    catch (NumberFormatException e) {}
+                }
+        return m;
+    }
+
+    public int getNumeroJogador() { return numeroJogador; }
+
+    public void fechar() {
+        try { if (socket != null) socket.close(); } catch (IOException e) {}
+    }
 }

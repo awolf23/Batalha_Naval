@@ -1,3 +1,5 @@
+package jogo;
+
 public enum TiroResultado {
 
     AGUA("Água"),

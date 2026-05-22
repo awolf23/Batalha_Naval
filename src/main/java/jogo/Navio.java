@@ -1,3 +1,5 @@
+package jogo;
+
 public class Navio {
 
     private int tamanho;
