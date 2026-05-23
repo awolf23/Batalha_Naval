@@ -237,7 +237,7 @@ public class PainelPosicionamento extends JPanel {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(Tema.PAPEL);
-        p.setPreferredSize(new Dimension(180, 0));
+        p.setPreferredSize(new Dimension(200, 0));
 
         JLabel titulo = new JLabel("Estado"); titulo.setFont(Tema.H2);
         titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -251,7 +251,7 @@ public class PainelPosicionamento extends JPanel {
         pill.setBorder(BorderFactory.createCompoundBorder(
                 new LineBorder(Tema.TINTA, 1, true), new EmptyBorder(2, 8, 2, 10)));
         pill.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pill.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+        pill.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 
         dotEstado.setPreferredSize(new Dimension(8, 8));
         dotEstado.setBackground(Tema.TINTA); // começa cinzento
