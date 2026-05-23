@@ -120,6 +120,7 @@ public class JanelaPrincipal extends JFrame {
 
                 JMenuItem sairSemGuardar = new JMenuItem("Sair");
                 sairSemGuardar.addActionListener(ev -> {
+                    cliente.enviarSair(); // avisa o servidor que é saída voluntária
                     cliente.fechar();
                     mostrarMenu();
                 });
@@ -144,4 +145,5 @@ public class JanelaPrincipal extends JFrame {
         setMinimumSize(new Dimension(760, 520));
         setVisible(true);
     }
+
 }
