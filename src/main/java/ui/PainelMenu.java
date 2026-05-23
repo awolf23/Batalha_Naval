@@ -6,63 +6,64 @@ import java.awt.*;
 import java.util.List;
 
 /**
- * Menu inicial — variação B (split: Novo jogo / Carregar jogo).
- *
- *  ┌───────────────────────────────────────────────────────────┐
- *  │ Batalha Naval   // liga ao servidor para começar...       │
- *  ├──────────────────────────┬────────────────────────────────┤
- *  │ ① Novo jogo              │ ② Carregar jogo                │
- *  │ liga-te e aguarda...     │ retoma um jogo guardado        │
- *  │                          │                                │
- *  │ IP DO SERVIDOR           │ ┌──────────────────────────┐   │
- *  │ [192.168.1.20         ]  │ │ g_8a3f  vs Capitão  T12  │   │
- *  │ PORTA                    │ │ g_771c  vs Lobo     T07  │   │
- *  │ [5050                 ]  │ │ g_5b21  vs Capitão  T19  │   │
- *  │ NOME                     │ └──────────────────────────┘   │
- *  │ [Marinheiro_42        ]  │                                │
- *  │                          │                                │
- *  │ [   Ligar & criar    ]   │ [    Continuar partida    ]    │
- *  ├──────────────────────────┴────────────────────────────────┤
- *  │ [Sair]                       ● servidor on · 14ms         │
- *  └───────────────────────────────────────────────────────────┘
- */
+ * Menu inicial da aplicação — layout dividido em duas caixas lado a lado.
+*/
+
 public class PainelMenu extends JPanel {
 
-    /** Representação de uma partida guardada que aparece na lista. */
+    /**
+     * Representa uma partida guardada que aparece na lista "Carregar jogo".
+     * Os dados são lidos do ficheiro local saves_local.txt pelo GestorSavesCliente.
+     */
     public static class PartidaGuardada {
-        public final String id;      // ex.: "g_8a3f"
+        public final String id;       // ex.: "g_8a3f"
         public final String oponente; // ex.: "Capitão_Iglo"
-        public final String turno;   // ex.: "T12"
-        public final String data;    // ex.: "07 Mai 14:22"
+        public final String turno;    // ex.: "T12"
+        public final String data;     // ex.: "07 Mai 14:22"
+
         public PartidaGuardada(String id, String oponente, String turno, String data) {
-            this.id = id; this.oponente = oponente; this.turno = turno; this.data = data;
+            this.id = id;
+            this.oponente = oponente;
+            this.turno = turno;
+            this.data = data;
         }
     }
 
+    // Campos de entrada do novo jogo
     private JTextField campoIP;
     private JTextField campoPorta;
     private JTextField campoNome;
-    private JButton    botaoLigarCriar;
-    private JButton    botaoContinuar;
-    private JButton    botaoSair;
+
+    // Botões principais
+    private JButton botaoLigarCriar;
+    private JButton botaoContinuar;
+    private JButton botaoSair;
+
+    // Lista de saves para carregar
     private JList<PartidaGuardada> listaPartidas;
 
+    /**
+     * Construtor sem saves — usado quando não há ficheiro local.
+     */
     public PainelMenu() {
-        this(List.of(
-        ));
+        this(List.of());
     }
 
+    /**
+     * Construtor com lista de saves para popular a caixa "Carregar jogo".
+     */
     public PainelMenu(List<PartidaGuardada> partidas) {
         setLayout(new BorderLayout(0, 10));
         setBackground(Tema.PAPEL);
         setBorder(new EmptyBorder(20, 24, 18, 24));
 
-        add(criarCabecalho(),               BorderLayout.NORTH);
+        add(criarCabecalho(), BorderLayout.NORTH);
         add(criarPaineisLadoALado(partidas), BorderLayout.CENTER);
-        add(criarRodape(),                  BorderLayout.SOUTH);
+        add(criarRodape(), BorderLayout.SOUTH);
     }
 
-    // ── cabeçalho ──────────────────────────────────────────────────────
+    // ── Cabeçalho ─────────────────────────────────────────────────────
+
     private JPanel criarCabecalho() {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         p.setBackground(Tema.PAPEL);
@@ -80,7 +81,8 @@ public class PainelMenu extends JPanel {
         return p;
     }
 
-    // ── grelha 1x2 ─────────────────────────────────────────────────────
+    // ── Grelha 1×2 com as duas caixas lado a lado ─────────────────────
+
     private JPanel criarPaineisLadoALado(List<PartidaGuardada> partidas) {
         JPanel g = new JPanel(new GridLayout(1, 2, 14, 0));
         g.setBackground(Tema.PAPEL);
@@ -89,7 +91,11 @@ public class PainelMenu extends JPanel {
         return g;
     }
 
-    // ── caixa 1: Novo jogo ─────────────────────────────────────────────
+    // ── Caixa 1: Novo jogo ────────────────────────────────────────────
+
+    /**
+     * Caixa esquerda com campos IP, Porta, Nome e botão Ligar & criar.
+     */
     private JPanel criarCaixaNovo() {
         JPanel caixa = caixaContorno();
         caixa.setLayout(new BoxLayout(caixa, BoxLayout.Y_AXIS));
@@ -124,7 +130,12 @@ public class PainelMenu extends JPanel {
         return caixa;
     }
 
-    // ── caixa 2: Carregar jogo ─────────────────────────────────────────
+    // ── Caixa 2: Carregar jogo ────────────────────────────────────────
+
+    /**
+     * Caixa direita com a lista de saves guardados e botão Continuar partida.
+     * A lista é limitada a 4 entradas visíveis; se houver mais, aparece scroll.
+     */
     private JPanel criarCaixaCarregar(List<PartidaGuardada> partidas) {
         JPanel caixa = caixaContorno();
         caixa.setLayout(new BoxLayout(caixa, BoxLayout.Y_AXIS));
@@ -142,6 +153,7 @@ public class PainelMenu extends JPanel {
         listaPartidas.setCellRenderer(new RendererPartida());
         listaPartidas.setBackground(Tema.PAPEL);
         listaPartidas.setFixedCellHeight(30);
+        // Pré-seleciona o primeiro save se existir
         if (!partidas.isEmpty()) listaPartidas.setSelectedIndex(0);
 
         JScrollPane scroll = new JScrollPane(listaPartidas);
@@ -162,7 +174,11 @@ public class PainelMenu extends JPanel {
         return caixa;
     }
 
-    // ── rodapé ─────────────────────────────────────────────────────────
+    // ── Rodapé ────────────────────────────────────────────────────────
+
+    /**
+     * Rodapé com botão Sair à esquerda e indicador de servidor à direita.
+     */
     private JPanel criarRodape() {
         JPanel p = new JPanel(new BorderLayout());
         p.setBackground(Tema.PAPEL);
@@ -170,6 +186,7 @@ public class PainelMenu extends JPanel {
         botaoSair = Botoes.ghost("Sair");
         p.add(botaoSair, BorderLayout.WEST);
 
+        // Pill "servidor on · 14ms" — indicador visual (estático, não atualiza)
         JPanel pill = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         pill.setBackground(Tema.PAPEL);
         pill.setBorder(BorderFactory.createCompoundBorder(
@@ -193,7 +210,11 @@ public class PainelMenu extends JPanel {
         return p;
     }
 
-    // ── helpers ────────────────────────────────────────────────────────
+    // ── Helpers de construção ─────────────────────────────────────────
+
+    /**
+     * Cria um painel com borda e padding — base das duas caixas principais.
+     */
     private JPanel caixaContorno() {
         JPanel c = new JPanel();
         c.setBackground(Tema.PAPEL);
@@ -204,6 +225,9 @@ public class PainelMenu extends JPanel {
         return c;
     }
 
+    /**
+     * Título com número em caixa escura à esquerda (ex: ① Novo jogo).
+     */
     private JComponent criarTituloNumerado(String numero, String texto) {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         p.setOpaque(false);
@@ -225,6 +249,9 @@ public class PainelMenu extends JPanel {
         return p;
     }
 
+    /**
+     * Label de subtítulo em cinzento.
+     */
     private JLabel sub(String texto) {
         JLabel l = new JLabel(texto);
         l.setFont(Tema.MONO_SM);
@@ -233,6 +260,9 @@ public class PainelMenu extends JPanel {
         return l;
     }
 
+    /**
+     * Label de campo (ex: "IP DO SERVIDOR") — monospace pequeno em cinzento.
+     */
     private JLabel label(String texto) {
         JLabel l = new JLabel(texto);
         l.setFont(Tema.MONO_SM);
@@ -242,6 +272,9 @@ public class PainelMenu extends JPanel {
         return l;
     }
 
+    /**
+     * Campo de texto estilizado com fundo e fonte do tema.
+     */
     private JTextField criarCampo(String valor) {
         JTextField c = new JTextField(valor);
         c.setFont(Tema.MONO);
@@ -254,17 +287,23 @@ public class PainelMenu extends JPanel {
         return c;
     }
 
-    // ── renderer da lista ──────────────────────────────────────────────
+    // ── Renderer da lista de saves ────────────────────────────────────
+
+    /**
+     * Renderiza cada entrada da lista de saves com 4 colunas:
+     * ID | vs Oponente | Turno | Data
+     * A entrada selecionada fica com borda coral.
+     */
     private static class RendererPartida extends JPanel implements ListCellRenderer<PartidaGuardada> {
-        private final JLabel lId    = new JLabel();
-        private final JLabel lVs    = new JLabel();
+        private final JLabel lId = new JLabel();
+        private final JLabel lVs = new JLabel();
         private final JLabel lTurno = new JLabel();
-        private final JLabel lData  = new JLabel();
+        private final JLabel lData = new JLabel();
 
         RendererPartida() {
             setLayout(new GridLayout(1, 4, 6, 0));
             setOpaque(true);
-            for (JLabel l : new JLabel[]{ lId, lVs, lTurno, lData }) {
+            for (JLabel l : new JLabel[]{lId, lVs, lTurno, lData}) {
                 l.setFont(Tema.MONO_SM);
                 add(l);
             }
@@ -279,11 +318,12 @@ public class PainelMenu extends JPanel {
             lTurno.setText(v.turno);
             lData.setText(v.data);
 
-            int largura = isSelected ? 2 : 1;
+            // Borda mais grossa e coral quando selecionado
             Color cor = isSelected ? Tema.ACENTO : Tema.TINTA;
+            int espessura = isSelected ? 2 : 1;
             setBackground(Tema.PAPEL);
             setBorder(BorderFactory.createCompoundBorder(
-                    new LineBorder(cor, largura),
+                    new LineBorder(cor, espessura),
                     new EmptyBorder(6, 10, 6, 10)
             ));
 
@@ -296,16 +336,37 @@ public class PainelMenu extends JPanel {
         }
     }
 
-    // ── API pública ────────────────────────────────────────────────────
-    public String getIP()             { return campoIP.getText().trim(); }
-    public int    getPorta() {
-        try { return Integer.parseInt(campoPorta.getText().trim()); }
-        catch (NumberFormatException e) { return 5050; }
-    }
-    public String getNomeJogador()    { return campoNome.getText().trim(); }
-    public PartidaGuardada getPartidaSelecionada() { return listaPartidas.getSelectedValue(); }
+    // ── API pública ───────────────────────────────────────────────────
 
-    public JButton getBotaoLigarCriar() { return botaoLigarCriar; }
-    public JButton getBotaoContinuar()  { return botaoContinuar; }
-    public JButton getBotaoSair()       { return botaoSair; }
+    public String getIP() {
+        return campoIP.getText().trim();
+    }
+
+    public String getNomeJogador() {
+        return campoNome.getText().trim();
+    }
+
+    public int getPorta() {
+        try {
+            return Integer.parseInt(campoPorta.getText().trim());
+        } catch (NumberFormatException e) {
+            return 5050;
+        }
+    }
+
+    public PartidaGuardada getPartidaSelecionada() {
+        return listaPartidas.getSelectedValue();
+    }
+
+    public JButton getBotaoLigarCriar() {
+        return botaoLigarCriar;
+    }
+
+    public JButton getBotaoContinuar() {
+        return botaoContinuar;
+    }
+
+    public JButton getBotaoSair() {
+        return botaoSair;
+    }
 }
