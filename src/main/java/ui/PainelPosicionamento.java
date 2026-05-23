@@ -20,13 +20,11 @@ import java.util.List;
  *   - Colocação aleatória
  *   - Limpar tudo
  *
- * O histórico de colocações (historicoColocacoes) é a fonte de verdade
- * para o anular — evita bugs com contadores negativos que surgiam
- * quando naviosNoTabuleiro usava o mesmo valor para navios do mesmo tipo.
+ * O painel de estado mostra um único pill dinâmico que reflecte
+ * o progresso real do jogador ("em curso" / "pronto para jogar").
  */
 public class PainelPosicionamento extends JPanel {
 
-    // Tipos de navios: tamanhos e quantidades por tipo
     private static final int[] TAMANHOS    = {1, 2, 3, 4, 5};
     private static final int[] QUANTIDADES = {4, 3, 2, 1, 1};
     private static final String[] NOMES    = {
@@ -34,36 +32,42 @@ public class PainelPosicionamento extends JPanel {
             "Navio 4 canos", "Navio 5 canos"
     };
     private static final Color[] CORES_NAVIOS = {
-            new Color(0xF4, 0xA4, 0x60),  // 1 cano — laranja
-            new Color(0x3D, 0x6B, 0x8A),  // 2 canos — azul
-            new Color(0x7A, 0x5C, 0x3E),  // 3 canos — castanho
-            new Color(0x5D, 0xCA, 0xA5),  // 4 canos — verde
-            new Color(0xC7, 0x56, 0x44)   // 5 canos — coral
+            new Color(0xF4, 0xA4, 0x60),
+            new Color(0x3D, 0x6B, 0x8A),
+            new Color(0x7A, 0x5C, 0x3E),
+            new Color(0x5D, 0xCA, 0xA5),
+            new Color(0xC7, 0x56, 0x44)
     };
 
-    // Componentes visuais
+    // Tabuleiro visual e backend
     private final PainelTabuleiro tabuleiro;
-    private final JLabel labelOrientacao = new JLabel("→ HORIZONTAL");
-    private final JLabel etiquetaProgresso = new JLabel();
-    private final JProgressBar barra       = new JProgressBar();
-    private final JButton botaoPronto      = Botoes.primario("Pronto");
-    private final JLabel[] labelContadores = new JLabel[5];
-    private JPanel[] painelNavios          = new JPanel[5];
-
-    // Backend
     private Tabuleiro tabuleiroBackend;
-    private int[][] naviosNoTabuleiro = new int[10][10]; // tipo+1 de cada célula (visual)
+    private int[][] naviosNoTabuleiro = new int[10][10];
 
     // Contadores por tipo
     private final int[] colocados = {0, 0, 0, 0, 0};
 
-    // Navio selecionado e orientação
-    private int navioSelecionado = -1;
-    private boolean horizontal   = true;
+    // Componentes da frota
+    private final JLabel etiquetaProgresso = new JLabel();
+    private final JProgressBar barra       = new JProgressBar();
+    private final JLabel[] labelContadores = new JLabel[5];
+    private JPanel[] painelNavios          = new JPanel[5];
+
+    // Pill de estado dinâmico
+    private final JPanel dotEstado   = new JPanel();
+    private final JLabel labelEstado = new JLabel("em curso");
+
+    // Botão Pronto
+    private final JButton botaoPronto = Botoes.primario("Pronto");
+
+    // Orientação e navio selecionado
+    private int navioSelecionado      = -1;
+    private boolean horizontal        = true;
+    private final JLabel labelOrientacao = new JLabel("→ HORIZONTAL");
 
     /**
      * Histórico de colocações — cada entrada: [linha, coluna, tamanho, horizontal(1/0), tipo].
-     * É a fonte de verdade para o botão Anular, evitando contadores negativos.
+     * Fonte de verdade para o anular, evita contadores negativos.
      */
     private final List<int[]> historicoColocacoes = new ArrayList<>();
 
@@ -79,21 +83,20 @@ public class PainelPosicionamento extends JPanel {
         add(criarPainelCentral(), BorderLayout.CENTER);
         add(criarPainelEstado(),  BorderLayout.EAST);
 
-        // Clique esquerdo no tabuleiro → coloca o navio selecionado
+        // Clique esquerdo → coloca o navio selecionado
         tabuleiro.setListener((linha, coluna) -> {
             if (navioSelecionado >= 0) colocarNavio(linha, coluna);
         });
 
-        // Clique direito no tabuleiro → alterna orientação
+        // Clique direito → alterna orientação
         tabuleiro.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent e) {
-                if (e.getButton() == java.awt.event.MouseEvent.BUTTON3) {
+                if (e.getButton() == java.awt.event.MouseEvent.BUTTON3)
                     alternarOrientacao();
-                }
             }
         });
 
-        // Preview do navio ao mover o rato
+        // Preview ao mover o rato
         tabuleiro.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
             @Override public void mouseMoved(java.awt.event.MouseEvent e) {
                 if (navioSelecionado < 0) { tabuleiro.limparPreview(); return; }
@@ -161,11 +164,8 @@ public class PainelPosicionamento extends JPanel {
         painelNavios[idx] = linha;
 
         final int i = idx;
-        // Clique simples para selecionar — mousePressed é mais responsivo que mouseClicked
         linha.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mousePressed(java.awt.event.MouseEvent e) {
-                selecionarNavio(i);
-            }
+            @Override public void mousePressed(java.awt.event.MouseEvent e) { selecionarNavio(i); }
         });
         linha.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
@@ -179,8 +179,7 @@ public class PainelPosicionamento extends JPanel {
         }
         linha.add(rep, BorderLayout.WEST);
 
-        JPanel dir = new JPanel(new GridLayout(2, 1));
-        dir.setOpaque(false);
+        JPanel dir = new JPanel(new GridLayout(2, 1)); dir.setOpaque(false);
         JLabel nome = new JLabel(NOMES[idx]); nome.setFont(Tema.UI); nome.setHorizontalAlignment(SwingConstants.RIGHT);
         labelContadores[idx] = new JLabel(colocados[idx] + "/" + QUANTIDADES[idx]);
         labelContadores[idx].setFont(Tema.MONO_SM); labelContadores[idx].setForeground(Tema.TINTA_2);
@@ -203,7 +202,6 @@ public class PainelPosicionamento extends JPanel {
         p.add(tabuleiro);
         p.add(Box.createVerticalStrut(8));
 
-        // Label de orientação — atualiza quando se alterna H/V
         labelOrientacao.setFont(Tema.MONO_SM);
         labelOrientacao.setForeground(Tema.TINTA_2);
         labelOrientacao.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -219,7 +217,6 @@ public class PainelPosicionamento extends JPanel {
         JButton btnAleatorio  = Botoes.secundario("Aleatório");
         JButton btnLimpar     = Botoes.secundario("Limpar");
 
-        // Alterna orientação — mesmo efeito que clique direito no tabuleiro
         btnOrientacao.addActionListener(e -> alternarOrientacao());
         btnAnular.addActionListener(e -> anularUltimoNavio());
         btnAleatorio.addActionListener(e -> colocarAleatorio());
@@ -234,7 +231,7 @@ public class PainelPosicionamento extends JPanel {
         return p;
     }
 
-    // ── Painel direito: estado + botão Pronto ─────────────────────────
+    // ── Painel direito: estado dinâmico + botão Pronto ────────────────
 
     private JPanel criarPainelEstado() {
         JPanel p = new JPanel();
@@ -246,9 +243,24 @@ public class PainelPosicionamento extends JPanel {
         titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(titulo);
         p.add(Box.createVerticalStrut(10));
-        p.add(criarPill("oponente pronto", true));
-        p.add(Box.createVerticalStrut(6));
-        p.add(criarPill("tu — em curso", false));
+
+        // Pill único que reflecte o progresso real do jogador.
+        // Cinzento = em curso; coral = pronto para jogar.
+        JPanel pill = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        pill.setBackground(Tema.PAPEL);
+        pill.setBorder(BorderFactory.createCompoundBorder(
+                new LineBorder(Tema.TINTA, 1, true), new EmptyBorder(2, 8, 2, 10)));
+        pill.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pill.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+
+        dotEstado.setPreferredSize(new Dimension(8, 8));
+        dotEstado.setBackground(Tema.TINTA); // começa cinzento
+        pill.add(dotEstado);
+
+        labelEstado.setFont(Tema.MONO_SM); labelEstado.setForeground(Tema.TINTA);
+        pill.add(labelEstado);
+        p.add(pill);
+
         p.add(Box.createVerticalGlue());
 
         botaoPronto.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -258,35 +270,16 @@ public class PainelPosicionamento extends JPanel {
         return p;
     }
 
-    private JComponent criarPill(String texto, boolean ligado) {
-        JPanel pill = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
-        pill.setBackground(Tema.PAPEL);
-        pill.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(Tema.TINTA, 1, true), new EmptyBorder(2, 8, 2, 10)));
-        pill.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pill.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-        JPanel dot = new JPanel();
-        dot.setPreferredSize(new Dimension(8, 8));
-        dot.setBackground(ligado ? Tema.ACENTO : Tema.TINTA);
-        pill.add(dot);
-        JLabel l = new JLabel(texto); l.setFont(Tema.MONO_SM); l.setForeground(Tema.TINTA);
-        pill.add(l);
-        return pill;
-    }
+    // ── Lógica ────────────────────────────────────────────────────────
 
-    // ── Lógica de seleção e colocação ─────────────────────────────────
-
-    /** Alterna entre horizontal e vertical e atualiza o label. */
     private void alternarOrientacao() {
         horizontal = !horizontal;
         labelOrientacao.setText(horizontal ? "→ HORIZONTAL" : "↓ VERTICAL");
-        tabuleiro.limparPreview(); // limpa preview para forçar redraw com nova orientação
+        tabuleiro.limparPreview();
     }
 
     private void selecionarNavio(int indice) {
-        // Ignora se já não há navios deste tipo para colocar
         if (colocados[indice] >= QUANTIDADES[indice]) return;
-
         desselecionarAtual();
         navioSelecionado = indice;
         painelNavios[indice].setBackground(Tema.PAPEL_2);
@@ -306,14 +299,12 @@ public class PainelPosicionamento extends JPanel {
     private void colocarNavio(int linha, int coluna) {
         if (navioSelecionado < 0) return;
         int tamanho = TAMANHOS[navioSelecionado];
-
         if (horizontal && coluna + tamanho > 10) return;
         if (!horizontal && linha + tamanho > 10) return;
 
         Navio navio = new Navio(tamanho);
         if (!tabuleiroBackend.colocarNavio(navio, linha, coluna, horizontal)) return;
 
-        // Atualiza o visual e o naviosNoTabuleiro
         if (horizontal)
             for (int c = coluna; c < coluna + tamanho; c++) {
                 tabuleiro.setEstado(linha, c, PainelTabuleiro.Estado.NAVIO);
@@ -325,7 +316,6 @@ public class PainelPosicionamento extends JPanel {
                 naviosNoTabuleiro[r][coluna] = navioSelecionado + 1;
             }
 
-        // Regista no histórico para o anular funcionar corretamente
         historicoColocacoes.add(new int[]{linha, coluna, tamanho, horizontal ? 1 : 0, navioSelecionado});
         colocados[navioSelecionado]++;
 
@@ -338,19 +328,16 @@ public class PainelPosicionamento extends JPanel {
 
     /**
      * Remove o último navio colocado usando o histórico.
-     * Evita o bug de contadores negativos que ocorria quando naviosNoTabuleiro
-     * usava o mesmo valor para todos os navios do mesmo tipo.
+     * Evita contadores negativos que surgiam com a abordagem anterior.
      */
     private void anularUltimoNavio() {
         if (historicoColocacoes.isEmpty()) return;
 
-        // Remove do histórico
         int[] ultimo = historicoColocacoes.remove(historicoColocacoes.size() - 1);
-        int lin  = ultimo[0], col = ultimo[1], tam = ultimo[2];
+        int lin = ultimo[0], col = ultimo[1], tam = ultimo[2];
         boolean eh = ultimo[3] == 1;
         int tipo = ultimo[4];
 
-        // Limpa do visual e naviosNoTabuleiro
         if (eh)
             for (int c = col; c < col + tam && c < 10; c++) {
                 tabuleiro.setEstado(lin, c, PainelTabuleiro.Estado.VAZIA);
@@ -362,33 +349,23 @@ public class PainelPosicionamento extends JPanel {
                 naviosNoTabuleiro[r][col] = 0;
             }
 
-        // Decrementa com proteção contra negativos
         colocados[tipo] = Math.max(0, colocados[tipo] - 1);
-
-        // Reconstrói o backend a partir do histórico — garante consistência total
         reconstruirBackend();
         atualizarProgresso();
     }
 
-    /**
-     * Reconstrói o tabuleiroBackend do zero a partir do histórico de colocações.
-     * Chamado após anular ou limpar.
-     */
+    /** Reconstrói o backend do zero a partir do histórico. */
     private void reconstruirBackend() {
         tabuleiroBackend = new Tabuleiro();
         for (int[] p : historicoColocacoes) {
-            Navio n = new Navio(p[2]); // tamanho
+            Navio n = new Navio(p[2]);
             tabuleiroBackend.colocarNavio(n, p[0], p[1], p[3] == 1);
         }
     }
 
-    /**
-     * Coloca todos os navios aleatoriamente.
-     * Usa um loop externo de tentativas para evitar recursão infinita.
-     */
+    /** Coloca todos os navios aleatoriamente sem recursão. */
     private void colocarAleatorio() {
         int maxTentativas = 100;
-
         for (int tentativa = 0; tentativa < maxTentativas; tentativa++) {
             limparTabuleiro();
             boolean sucesso = true;
@@ -400,12 +377,10 @@ public class PainelPosicionamento extends JPanel {
                 for (int i = 0; i < quantidade && sucesso; i++) {
                     boolean colocado = false;
                     int tentativasNavio = 0;
-
                     while (!colocado && tentativasNavio < 200) {
-                        int lin  = (int)(Math.random() * 10);
-                        int col  = (int)(Math.random() * 10);
+                        int lin = (int)(Math.random() * 10);
+                        int col = (int)(Math.random() * 10);
                         boolean h = Math.random() < 0.5;
-
                         Navio navio = new Navio(tamanho);
                         if (tabuleiroBackend.colocarNavio(navio, lin, col, h)) {
                             if (h)
@@ -418,27 +393,19 @@ public class PainelPosicionamento extends JPanel {
                                     tabuleiro.setEstado(r, col, PainelTabuleiro.Estado.NAVIO);
                                     naviosNoTabuleiro[r][col] = tipo + 1;
                                 }
-
-                            // Regista no histórico para o anular funcionar após colocação aleatória
                             historicoColocacoes.add(new int[]{lin, col, tamanho, h ? 1 : 0, tipo});
                             colocados[tipo]++;
                             colocado = true;
                         }
                         tentativasNavio++;
                     }
-
                     if (!colocado) sucesso = false;
                 }
             }
 
-            if (sucesso) {
-                atualizarProgresso();
-                System.out.println("Colocação aleatória concluída!");
-                return;
-            }
+            if (sucesso) { atualizarProgresso(); return; }
         }
-
-        System.err.println("Não foi possível colocar navios após " + maxTentativas + " tentativas.");
+        System.err.println("Não foi possível colocar navios aleatoriamente.");
     }
 
     private void limparTabuleiro() {
@@ -448,24 +415,39 @@ public class PainelPosicionamento extends JPanel {
                 naviosNoTabuleiro[r][c] = 0;
             }
         for (int i = 0; i < colocados.length; i++) colocados[i] = 0;
-        historicoColocacoes.clear(); // reset do histórico
+        historicoColocacoes.clear();
         desselecionarAtual();
         tabuleiro.limparPreview();
         tabuleiroBackend = new Tabuleiro();
         atualizarProgresso();
     }
 
+    /**
+     * Atualiza barra de progresso, contadores e o pill de estado.
+     * O pill reflecte o progresso real: cinzento = em curso, coral = pronto.
+     */
     private void atualizarProgresso() {
         int total = 0; for (int q : QUANTIDADES) total += q;
         int feitos = 0; for (int c : colocados) feitos += c;
+
         etiquetaProgresso.setText(feitos + " / " + total + " colocados");
         barra.setMaximum(total); barra.setValue(feitos);
         botaoPronto.setEnabled(feitos == total);
+
         for (int i = 0; i < labelContadores.length; i++)
             labelContadores[i].setText(colocados[i] + "/" + QUANTIDADES[i]);
+
+        // Pill dinâmico: coral quando todos os navios estão colocados
+        if (feitos == total) {
+            dotEstado.setBackground(Tema.ACENTO);
+            labelEstado.setText("pronto para jogar");
+        } else {
+            dotEstado.setBackground(Tema.TINTA);
+            labelEstado.setText("em curso — " + (total - feitos) + " por colocar");
+        }
     }
 
-    public PainelTabuleiro getTabuleiro()      { return tabuleiro; }
-    public Tabuleiro getTabuleiroBackend()     { return tabuleiroBackend; }
-    public JButton getBotaoPronto()            { return botaoPronto; }
+    public PainelTabuleiro getTabuleiro()  { return tabuleiro; }
+    public Tabuleiro getTabuleiroBackend() { return tabuleiroBackend; }
+    public JButton getBotaoPronto()        { return botaoPronto; }
 }

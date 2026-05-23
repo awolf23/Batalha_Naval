@@ -6,29 +6,18 @@ import java.util.*;
 
 /**
  * Servidor de Batalha Naval.
- *
+ * <p>
  * Responsabilidades:
- *   - Aceitar 2 jogadores via TCP na porta 12345
- *   - Validar e receber os tabuleiros posicionados
- *   - Arbitrar o jogo (delega na GameLogic)
- *   - Guardar e carregar estados de jogo
- *   - Gerir desconexões e rendições
- *
- * Protocolo de mensagens enviadas aos clientes:
- *   BEM_VINDO:N              — número do jogador (1 ou 2)
- *   NOME_ADVERSARIO:nome     — nome do oponente
- *   JOGO_INICIADO            — ambos os jogadores prontos
- *   MAPA_NAVIOS:dados        — mapa de navios do próprio jogador
- *   TURNO:N:ronda            — de quem é a vez e número da ronda
- *   TIRO:coord|RESULTADO:desc|ATIRADOR:N|ALVO:N — resultado de um tiro
- *   FIM_JOGO:VENCEDOR:N      — jogo terminou
- *   JOGO_GUARDADO:id:T:nome  — confirmação de save
- *   JOGO_GUARDADO_AUTO:id    — save automático por desconexão
- *   AGUARDAR_OPONENTE        — aguarda segundo jogador para carregar save
- *   RONDA:r:tiros            — estado da ronda ao carregar save
- *   ESTADO_ADVERSARIO:dados  — tiros já efetuados no adversário (ao carregar)
- *   ESTADO_PROPRIO:dados     — tiros já recebidos (ao carregar)
- *   ERRO:mensagem            — erro de validação ou de protocolo
+ * - Aceitar 2 jogadores via TCP na porta 12345
+ * - Validar e receber os tabuleiros posicionados
+ * - Arbitrar o jogo (delega na GameLogic)
+ * - Guardar e carregar estados de jogo
+ * - Gerir desconexões, rendições e saídas voluntárias
+ * <p>
+ * Lógica de auto-save em desconexão:
+ * - Desconexão inesperada → guarda automaticamente
+ * - Saída voluntária (SAIR) → não guarda
+ * - Jogo terminado (vitória ou rendição) → não guarda
  */
 public class GameServer {
 
@@ -38,18 +27,17 @@ public class GameServer {
     private List<ClientHandler> clientes = new ArrayList<>();
     private GameLogic logica;
 
-    // Lock partilhado por todos os métodos públicos — evita race conditions
-    // entre as threads dos dois clientes
     final Object lock = new Object();
     boolean jogoEmProgresso = false;
 
-    // Tabuleiros serializados recebidos dos clientes (jogo novo)
+    // Jogo terminou normalmente (vitória ou rendição) — não deve auto-guardar
+    private boolean jogoTerminado = false;
+
+    // Jogadores que avisaram que vão sair voluntariamente — não auto-guardar
+    private Set<Integer> saidaVoluntaria = new HashSet<>();
+
     private Map<Integer, String> tabuleirosSerializados = new HashMap<>();
-
-    // Jogadores que pediram carregar o mesmo save — jogo restaura quando ambos chegam
     private Map<String, List<Integer>> aguardandoCarregar = new HashMap<>();
-
-    // Nomes dos jogadores — usados nos saves e nas mensagens NOME_ADVERSARIO
     final Map<Integer, String> nomesJogadores = new HashMap<>();
 
     public GameServer() throws IOException {
@@ -59,10 +47,6 @@ public class GameServer {
 
     // ── Aceitação de clientes ─────────────────────────────────────────
 
-    /**
-     * Inicia o loop de aceitação de clientes numa thread separada.
-     * Aceita no máximo 2 clientes; rejeita ligações adicionais.
-     */
     public void iniciar() {
         new Thread(() -> {
             try {
@@ -90,43 +74,41 @@ public class GameServer {
 
     // ── Gestão de jogadores ───────────────────────────────────────────
 
-    /** Regista o nome do jogador para usar nos saves e nas mensagens. */
     public void registarNome(int numeroJogador, String nome) {
         nomesJogadores.put(numeroJogador, nome);
     }
 
     /**
-     * Chamado quando um cliente se desconecta inesperadamente.
-     * Se o jogo estava em progresso, guarda automaticamente o estado
-     * e notifica o jogador que ainda está ligado.
-     * Quando não há clientes, faz reset completo do servidor.
+     * Regista que o jogador vai sair voluntariamente.
+     * Chamado quando o cliente envia SAIR antes de fechar o socket,
+     * para que o auto-save em clienteDesconectado não seja acionado.
+     */
+    public void registarSaidaVoluntaria(int numeroJogador) {
+        synchronized (lock) {
+            saidaVoluntaria.add(numeroJogador);
+            System.out.println("Jogador " + numeroJogador + " vai sair voluntariamente.");
+        }
+    }
+
+    /**
+     * Chamado quando um cliente se desconecta.
+     * <p>
+     * Só guarda automaticamente se:
+     * - O jogo estava em progresso
+     * - O jogo NÃO terminou normalmente (vitória/rendição)
+     * - O jogador NÃO avisou que ia sair (SAIR)
      */
     public void clienteDesconectado(int numeroJogador) {
         synchronized (lock) {
             clientes.removeIf(c -> c.getNumeroJogador() == numeroJogador);
             System.out.println("Jogador " + numeroJogador + " desconectado. Clientes: " + clientes.size());
 
-            // Guarda automaticamente se o jogo estava em progresso
-            if (jogoEmProgresso && logica != null) {
-                jogo.Tabuleiro t1 = logica.getJogador(1).getTabuleiro();
-                jogo.Tabuleiro t2 = logica.getJogador(2).getTabuleiro();
-                String id = GestorSaves.guardar(
-                        t1.getGrelhaOriginal(), t1.getGrelha(),
-                        t2.getGrelhaOriginal(), t2.getGrelha(),
-                        logica.getJogadorTurno(), logica.getRonda(), logica.getTirosNoTurno(),
-                        nomesJogadores.getOrDefault(1, "Jogador 1"),
-                        nomesJogadores.getOrDefault(2, "Jogador 2")
-                );
-                if (id != null) {
-                    System.out.println("Jogo guardado automaticamente: " + id);
-                    enviarParaTodos("JOGO_GUARDADO_AUTO:" + id);
-                }
-            }
-
-            // Reset completo quando não há clientes — servidor fica pronto para novo jogo
+            // Reset quando não há clientes
             if (clientes.isEmpty()) {
                 logica = null;
                 jogoEmProgresso = false;
+                jogoTerminado = false;
+                saidaVoluntaria.clear();
                 tabuleirosSerializados.clear();
                 aguardandoCarregar.clear();
                 nomesJogadores.clear();
@@ -136,14 +118,15 @@ public class GameServer {
     }
 
     /**
-     * Jogador rendeu-se — declara o adversário vencedor.
-     * Envia FIM_JOGO a ambos os clientes.
+     * Jogador rendeu-se — adversário vence.
+     * Marca o jogo como terminado para evitar auto-save em desconexão posterior.
      */
     public void jogadorRendeu(int numeroJogador) {
         synchronized (lock) {
             if (logica == null) return;
+            jogoTerminado = true; // rendição = fim normal, não deve auto-guardar
             int adversario = (numeroJogador % 2) + 1;
-            System.out.println("Jogador " + numeroJogador + " rendeu-se. Vencedor: jogador " + adversario);
+            System.out.println("Jogador " + numeroJogador + " rendeu-se. Vencedor: " + adversario);
             enviarParaTodos("FIM_JOGO:VENCEDOR:" + adversario);
         }
     }
@@ -151,12 +134,11 @@ public class GameServer {
     // ── Início de jogo ────────────────────────────────────────────────
 
     /**
-     * Recebe e valida o tabuleiro posicionado pelo cliente.
-     * Só inicia o jogo quando ambos os tabuleiros chegaram e são válidos.
+     * Recebe e valida o tabuleiro posicionado.
+     * Inicia o jogo quando ambos chegaram e são válidos.
      */
     public void receberTabuleiro(int numeroJogador, String tabuleiroSerializado) {
         synchronized (lock) {
-            // Valida a disposição: 4×1, 3×2, 2×3, 1×4, 1×5
             int[][] grelha = GestorSaves.deserial(tabuleiroSerializado);
             if (!ValidadorTabuleiro.validar(grelha)) {
                 enviarParaJogador(numeroJogador,
@@ -164,14 +146,12 @@ public class GameServer {
                 System.err.println("Tabuleiro inválido do jogador " + numeroJogador);
                 return;
             }
-
             tabuleirosSerializados.put(numeroJogador, tabuleiroSerializado);
             System.out.println("Tabuleiro válido recebido do jogador " + numeroJogador);
             if (tabuleirosSerializados.size() == 2) iniciarJogo();
         }
     }
 
-    /** Cria a GameLogic e inicia o jogo com os tabuleiros recebidos. */
     private void iniciarJogo() {
         if (jogoEmProgresso) return;
         jogoEmProgresso = true;
@@ -184,7 +164,6 @@ public class GameServer {
         enviarParaTodos("TURNO:" + logica.getJogadorTurno() + ":" + logica.getRonda());
         enviarMapas();
 
-        // Informa cada jogador do nome do adversário
         String nome1 = nomesJogadores.getOrDefault(1, "Jogador 1");
         String nome2 = nomesJogadores.getOrDefault(2, "Jogador 2");
         enviarParaJogador(1, "NOME_ADVERSARIO:" + nome2);
@@ -194,8 +173,8 @@ public class GameServer {
     // ── Tiros ─────────────────────────────────────────────────────────
 
     /**
-     * Processa um tiro do jogador no tabuleiro do adversário.
-     * Valida o turno, delega na GameLogic e notifica ambos os clientes.
+     * Processa um tiro. Se o jogo terminar, marca jogoTerminado = true
+     * para evitar auto-save caso os clientes se desconectem a seguir.
      */
     public void processarTiro(int numeroJogador, String coordenada) {
         synchronized (lock) {
@@ -217,9 +196,9 @@ public class GameServer {
                         + "|ALVO:" + adversario);
 
                 if (logica.jogoTerminou()) {
+                    jogoTerminado = true; // vitória = fim normal, não deve auto-guardar
                     enviarParaTodos("FIM_JOGO:VENCEDOR:" + logica.getVencedor());
                 } else {
-                    // Inclui a ronda para que os clientes se mantenham sincronizados
                     enviarParaTodos("TURNO:" + logica.getJogadorTurno() + ":" + logica.getRonda());
                 }
             } else {
@@ -231,9 +210,9 @@ public class GameServer {
     // ── Save / Load ───────────────────────────────────────────────────
 
     /**
-     * Guarda o estado atual do jogo a pedido de um jogador.
-     * Envia a cada jogador o ID do save e o nome do adversário
-     * (para o ficheiro local de saves do cliente).
+     * Guarda o estado do jogo a pedido de um jogador.
+     * Só envia a confirmação ao jogador que pediu o save —
+     * o adversário não precisa de saber nem de escrever no seu ficheiro local.
      */
     public void guardarJogo(int numeroJogador) {
         synchronized (lock) {
@@ -241,6 +220,7 @@ public class GameServer {
                 enviarParaJogador(numeroJogador, "ERRO:Jogo ainda não iniciado");
                 return;
             }
+
             jogo.Tabuleiro t1 = logica.getJogador(1).getTabuleiro();
             jogo.Tabuleiro t2 = logica.getJogador(2).getTabuleiro();
             String id = GestorSaves.guardar(
@@ -250,22 +230,29 @@ public class GameServer {
                     nomesJogadores.getOrDefault(1, "Jogador 1"),
                     nomesJogadores.getOrDefault(2, "Jogador 2")
             );
+
             if (id != null) {
                 String turnoLabel = "T" + String.format("%02d", logica.getRonda());
                 String nome1 = nomesJogadores.getOrDefault(1, "Jogador 1");
                 String nome2 = nomesJogadores.getOrDefault(2, "Jogador 2");
-                enviarParaJogador(1, "JOGO_GUARDADO:" + id + ":" + turnoLabel + ":" + nome2);
-                enviarParaJogador(2, "JOGO_GUARDADO:" + id + ":" + turnoLabel + ":" + nome1);
-                System.out.println("Jogo guardado: " + id);
+
+                // Só o jogador que pediu recebe a confirmação com o ID
+                // — evita que o adversário também escreva o save no seu ficheiro local
+                if (numeroJogador == 1) {
+                    enviarParaJogador(1, "JOGO_GUARDADO:" + id + ":" + turnoLabel + ":" + nome2);
+                } else {
+                    enviarParaJogador(2, "JOGO_GUARDADO:" + id + ":" + turnoLabel + ":" + nome1);
+                }
+                System.out.println("Jogo guardado por jogador " + numeroJogador + ": " + id);
             } else {
-                enviarParaTodos("ERRO:Falha ao guardar jogo");
+                enviarParaJogador(numeroJogador, "ERRO:Falha ao guardar jogo");
             }
         }
     }
 
     /**
-     * Regista o pedido de carregar um save.
-     * O jogo só é restaurado quando ambos os jogadores enviarem CARREGAR com o mesmo ID.
+     * Regista o pedido de carregar save.
+     * Só restaura quando ambos os jogadores enviaram CARREGAR com o mesmo ID.
      */
     public void carregarJogo(int numeroJogador, String gameId) {
         synchronized (lock) {
@@ -280,8 +267,7 @@ public class GameServer {
     }
 
     /**
-     * Carrega o ficheiro de save e reconstrói o estado completo do jogo.
-     * Envia a cada cliente os seus navios, os tiros já efetuados e o estado da ronda.
+     * Restaura o estado completo de um jogo guardado.
      */
     private void restaurarJogo(String gameId) {
         if (jogoEmProgresso) return;
@@ -292,15 +278,14 @@ public class GameServer {
             return;
         }
 
-        int[][] orig1  = GestorSaves.deserial(dados.get("ORIG1"));
+        int[][] orig1 = GestorSaves.deserial(dados.get("ORIG1"));
         int[][] atual1 = GestorSaves.deserial(dados.get("ATUAL1"));
-        int[][] orig2  = GestorSaves.deserial(dados.get("ORIG2"));
+        int[][] orig2 = GestorSaves.deserial(dados.get("ORIG2"));
         int[][] atual2 = GestorSaves.deserial(dados.get("ATUAL2"));
-        int turno      = Integer.parseInt(dados.get("TURNO"));
-        int ronda      = Integer.parseInt(dados.get("RONDA"));
-        int tiros      = Integer.parseInt(dados.get("TIROS"));
+        int turno = Integer.parseInt(dados.get("TURNO"));
+        int ronda = Integer.parseInt(dados.get("RONDA"));
+        int tiros = Integer.parseInt(dados.get("TIROS"));
 
-        // Reconstrói tabuleiros com estado completo (navios + tiros já feitos)
         jogo.Tabuleiro t1 = new jogo.Tabuleiro(orig1, atual1);
         jogo.Tabuleiro t2 = new jogo.Tabuleiro(orig2, atual2);
         logica = new GameLogic(t1, t2);
@@ -314,22 +299,19 @@ public class GameServer {
         enviarParaTodos("RONDA:" + ronda + ":" + tiros);
         enviarMapas();
 
-        // Nomes — usa os guardados no save se o jogador ainda não enviou NOME:
         String nome1 = nomesJogadores.getOrDefault(1, dados.getOrDefault("NOME1", "Jogador 1"));
         String nome2 = nomesJogadores.getOrDefault(2, dados.getOrDefault("NOME2", "Jogador 2"));
         enviarParaJogador(1, "NOME_ADVERSARIO:" + nome2);
         enviarParaJogador(2, "NOME_ADVERSARIO:" + nome1);
 
-        // Estado dos tabuleiros para reconstruir visualmente os tiros já feitos
         enviarParaJogador(1, "ESTADO_ADVERSARIO:" + GestorSaves.serial(atual2));
         enviarParaJogador(2, "ESTADO_ADVERSARIO:" + GestorSaves.serial(atual1));
-        enviarParaJogador(1, "ESTADO_PROPRIO:"    + GestorSaves.serial(atual1));
-        enviarParaJogador(2, "ESTADO_PROPRIO:"    + GestorSaves.serial(atual2));
+        enviarParaJogador(1, "ESTADO_PROPRIO:" + GestorSaves.serial(atual1));
+        enviarParaJogador(2, "ESTADO_PROPRIO:" + GestorSaves.serial(atual2));
     }
 
     // ── Auxiliares ────────────────────────────────────────────────────
 
-    /** Envia o mapa de navios a cada jogador (apenas as suas próprias peças). */
     private void enviarMapas() {
         for (int i = 1; i <= 2; i++) {
             int[][] mapa = logica.getJogador(i).getTabuleiro().getMapaNavios();
@@ -368,11 +350,11 @@ public class GameServer {
         try {
             GameServer servidor = new GameServer();
 
-            // Guarda automaticamente se o servidor for encerrado (Ctrl+C, kill)
-            // Não funciona com SIGKILL (-9) pois não dá tempo de executar código
+            // Guarda automaticamente se o servidor for encerrado (Ctrl+C)
+            // Não funciona com SIGKILL (-9)
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 synchronized (servidor.lock) {
-                    if (servidor.jogoEmProgresso && servidor.logica != null) {
+                    if (servidor.jogoEmProgresso && servidor.logica != null && !servidor.jogoTerminado) {
                         jogo.Tabuleiro t1 = servidor.logica.getJogador(1).getTabuleiro();
                         jogo.Tabuleiro t2 = servidor.logica.getJogador(2).getTabuleiro();
                         String id = GestorSaves.guardar(

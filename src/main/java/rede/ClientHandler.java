@@ -14,8 +14,9 @@ import java.net.*;
  *   TABULEIRO:dados     — envia o tabuleiro posicionado (jogo novo)
  *   TIRO:coord          — efetua um tiro (ex: TIRO:A5)
  *   GUARDAR             — pede para guardar o estado do jogo
- *   CARREGAR:id         — pede para carregar um jogo guardado
- *   RENDER              — jogador desiste; adversário vence
+ *   CARREGAR:id         — pede para retomar um jogo guardado
+ *   RENDER              — desiste; adversário vence
+ *   SAIR                — avisa saída voluntária (sem auto-save ao desconectar)
  */
 public class ClientHandler implements Runnable {
 
@@ -44,11 +45,11 @@ public class ClientHandler implements Runnable {
                 System.out.println("Jogador " + numeroJogador + ": " + mensagem);
 
                 if (mensagem.startsWith("NOME:")) {
-                    // Regista o nome para usar no save e nas mensagens
+                    // Regista o nome para usar nos saves e nas mensagens NOME_ADVERSARIO
                     servidor.registarNome(numeroJogador, mensagem.substring(5));
 
                 } else if (mensagem.startsWith("TABULEIRO:")) {
-                    // Tabuleiro posicionado pelo cliente — servidor valida e inicia o jogo
+                    // Tabuleiro posicionado — servidor valida e inicia o jogo quando ambos chegam
                     servidor.receberTabuleiro(numeroJogador, mensagem.substring(10));
 
                 } else if (mensagem.startsWith("TIRO:")) {
@@ -56,22 +57,27 @@ public class ClientHandler implements Runnable {
                     servidor.processarTiro(numeroJogador, mensagem.substring(5));
 
                 } else if (mensagem.equals("GUARDAR")) {
-                    // Pedido explícito de save por parte do jogador
+                    // Pedido explícito de save — só o jogador que pediu recebe confirmação
                     servidor.guardarJogo(numeroJogador);
 
                 } else if (mensagem.startsWith("CARREGAR:")) {
-                    // Pedido de retoma de jogo guardado — ambos os jogadores têm de enviar
+                    // Pedido de retoma — jogo restaura quando ambos enviarem o mesmo ID
                     servidor.carregarJogo(numeroJogador, mensagem.substring(9));
 
                 } else if (mensagem.equals("RENDER")) {
-                    // Jogador desiste — adversário é declarado vencedor
+                    // Desistência — adversário é declarado vencedor
                     servidor.jogadorRendeu(numeroJogador);
+
+                } else if (mensagem.equals("SAIR")) {
+                    // Saída voluntária — regista antes de fechar o socket
+                    // para que clienteDesconectado não acione o auto-save
+                    servidor.registarSaidaVoluntaria(numeroJogador);
                 }
             }
         } catch (IOException e) {
             System.err.println("Jogador " + numeroJogador + " desconectado: " + e.getMessage());
         } finally {
-            // Notifica o servidor para limpar o estado e guardar automaticamente se necessário
+            // Notifica o servidor — decide se guarda automaticamente consoante o contexto
             fechar();
         }
     }
