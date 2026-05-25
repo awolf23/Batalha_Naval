@@ -4,10 +4,6 @@ import javax.swing.*;
 import javax.swing.border.*;
 import java.awt.*;
 
-/**
- * Paleta minimalista — papel/tinta + 1 acento coral.
- * Tipografia única (Inter / fallback SansSerif).
- */
 public final class Tema {
 
     private Tema() {}
