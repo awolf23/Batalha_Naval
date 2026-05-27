@@ -1,6 +1,8 @@
 package jogo;
 
 public class Coordenada {
+
+    // Atributos
     private char coluna; // A-J (coluna é a letra)
     private int linha; // 1-10 (linha é o número)
 
@@ -10,7 +12,7 @@ public class Coordenada {
             throw new IllegalArgumentException("Coordenada inválida: " + coordenada);
         }
 
-        this.coluna = Character.toUpperCase(coordenada.charAt(0));
+        this.coluna = Character.toUpperCase(coordenada.charAt(0)); // Converte para maiúsculas
 
         try {
             this.linha = Integer.parseInt(coordenada.substring(1));
@@ -36,23 +38,17 @@ public class Coordenada {
         }
     }
 
-    /**
-     * Retorna o índice da linha (0-9)
-     */
+    //Retorna o índice da linha (0-9)
     public int getLinha() {
         return linha - 1;
     }
 
-    /**
-     * Retorna o índice da coluna (0-9)
-     */
+    //Retorna o índice da coluna (0-9)
     public int getColuna() {
         return coluna - 'A';
     }
 
-    /**
-     * Retorna a coordenada em formato string (A1, B5, etc)
-     */
+    //Retorna a coordenada em formato string (A1, B5, etc)
     @Override
     public String toString() {
         return "" + coluna + linha;
