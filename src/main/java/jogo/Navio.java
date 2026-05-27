@@ -2,6 +2,7 @@ package jogo;
 
 public class Navio {
 
+    // Atributos
     private int tamanho;
     private boolean[] posicoes; // true = acertado, false = intacto
 
@@ -11,9 +12,7 @@ public class Navio {
         // Inicializa tudo como false (intacto)
     }
 
-    /**
-     * Sofre um tiro. Retorna o resultado.
-     */
+    // Sofre 1 tiro. Retorna o resultado
     public TiroResultado sofrerTiro() {
         // Procura a primeira posição não acertada
         for (int i = 0; i < posicoes.length; i++) {
@@ -31,9 +30,7 @@ public class Navio {
         return null;
     }
 
-    /**
-     * Verifica se o navio foi completamente afundado
-     */
+    //Verifica se o navio foi afundado
     public boolean afundado() {
         for (boolean acertado : posicoes) {
             if (!acertado) {
@@ -43,9 +40,7 @@ public class Navio {
         return true;
     }
 
-    /**
-     * Retorna o resultado correto baseado no tamanho
-     */
+    //Retorna o resultado correto baseado no tamanho
     private TiroResultado getTiroResultadoAcertado() {
         return switch(tamanho) {
             case 2 -> TiroResultado.ACERTOU_2CANOS;
