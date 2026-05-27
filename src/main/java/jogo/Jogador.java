@@ -1,26 +1,25 @@
 package jogo;
 
 public class Jogador {
+
+    // Atrbutos Jogador
     private int id;
     private String nome;
     private Tabuleiro tabuleiro;
 
+    // Contrutor Jogador
     public Jogador(int id, String nome) {
         this.id = id;
         this.nome = nome;
         this.tabuleiro = new Tabuleiro();
     }
 
-    /**
-     * O jogador sofre um tiro
-     */
+    // Jogador sofre tiro
     public TiroResultado sofrerTiro(int linha, int coluna) {
         return tabuleiro.sofrerTiro(linha, coluna);
     }
 
-    /**
-     * Verifica se o jogador ainda tem navios
-     */
+    //Verifica se jogador ainda tem navios
     public boolean temNavios() {
         return tabuleiro.temNavios();
     }

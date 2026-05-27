@@ -1,0 +1,2 @@
+g_08ff|Henrique|T06|27 mai. 11:21|localhost|12345|Lobo
+g_84c2|Lobo|T12|27 mai. 11:23|localhost|12345|Lobo
